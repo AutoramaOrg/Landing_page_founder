@@ -1,9 +1,13 @@
 // Generated from App.jsx by scripts/compile-jsx.mjs.
 function _extends() { return _extends = Object.assign ? Object.assign.bind() : function (n) { for (var e = 1; e < arguments.length; e++) { var t = arguments[e]; for (var r in t) ({}).hasOwnProperty.call(t, r) && (n[r] = t[r]); } return n; }, _extends.apply(null, arguments); }
-import { checkoutEnabled, createCheckout, getPaymentStatus, readPaymentResult } from './checkout.js';
+import { checkoutEnabled, creatorCodesEnabled, createCheckout, getPaymentStatus, quoteCreatorDiscount, readPaymentResult } from './checkout.js';
 import { fetchAndroidRelease } from './android-release.js';
 const GAME_SITE_URL = 'https://www.autoramaracing.com/';
 const STEAM_URL = 'https://store.steampowered.com/app/4176520/Autorama_Racing/';
+const checkoutCurrency = new Intl.NumberFormat('pt-BR', {
+  style: 'currency',
+  currency: 'BRL'
+});
 const navItems = [{
   label: 'O jogo',
   href: GAME_SITE_URL,
@@ -670,12 +674,15 @@ function PurchaseModal({
   pack,
   onClose
 }) {
+  const [creatorCode, setCreatorCode] = React.useState(() => (new URLSearchParams(window.location.search).get('ref') ?? '').trim().slice(0, 32));
+  const [quote, setQuote] = React.useState(null);
   const [email, setEmail] = React.useState('');
   const [status, setStatus] = React.useState('idle');
   const [error, setError] = React.useState('');
   const emailRef = React.useRef(null);
   const dialogRef = React.useRef(null);
   const errorRef = React.useRef(null);
+  const submitRef = React.useRef(null);
   const statusRef = React.useRef(status);
   statusRef.current = status;
   React.useEffect(() => {
@@ -735,19 +742,29 @@ function PurchaseModal({
   React.useEffect(() => {
     if (status === 'loading') dialogRef.current?.focus({
       preventScroll: true
-    });else if (error) errorRef.current?.focus();
-  }, [status, error]);
+    });else if (error) errorRef.current?.focus();else if (quote) submitRef.current?.focus();
+  }, [status, error, quote]);
   const handleSubmit = async event => {
     event.preventDefault();
+    if (status === 'loading') return;
     setError('');
     setStatus('loading');
     try {
+      const code = creatorCodesEnabled ? creatorCode.trim() : '';
+      if (code && !quote) {
+        setQuote(await quoteCreatorDiscount(pack.id, code));
+        setStatus('idle');
+        return;
+      }
       const url = await createCheckout(pack.id, {
-        email: email.trim()
+        email: email.trim(),
+        creatorCode: code,
+        quotedAmount: quote?.amount
       });
       onClose();
       window.location.assign(url);
     } catch (requestError) {
+      setQuote(null);
       setStatus('idle');
       setError(requestError.message || 'Não foi possível abrir o pagamento. Tente novamente.');
     }
@@ -794,16 +811,35 @@ function PurchaseModal({
     maxLength: 254,
     required: true,
     disabled: status === 'loading'
-  })), error && React.createElement("p", {
+  })), creatorCodesEnabled && React.createElement("label", null, "C\xF3digo do criador (opcional)", React.createElement("input", {
+    type: "text",
+    value: creatorCode,
+    onChange: event => {
+      setCreatorCode(event.target.value);
+      setQuote(null);
+      setError('');
+    },
+    "aria-describedby": "creator-discount",
+    autoComplete: "off",
+    autoCapitalize: "none",
+    spellCheck: false,
+    maxLength: 32,
+    disabled: status === 'loading'
+  })), creatorCodesEnabled && React.createElement("p", {
+    id: "creator-discount",
+    className: "purchase-modal-discount",
+    "aria-live": "polite"
+  }, quote ? React.createElement(React.Fragment, null, "Total com 5% de desconto: ", React.createElement("s", null, checkoutCurrency.format(quote.original_amount / 100)), ' ', React.createElement("strong", null, checkoutCurrency.format(quote.amount / 100))) : 'Um código válido dá 5% de desconto.'), error && React.createElement("p", {
     ref: errorRef,
     tabIndex: -1,
     className: "purchase-modal-error",
     role: "alert"
   }, error), React.createElement("button", {
+    ref: submitRef,
     type: "submit",
     className: "btn btn-primary purchase-modal-submit",
     disabled: status === 'loading'
-  }, status === 'loading' ? 'Preparando pagamento…' : 'Continuar para pagamento', React.createElement("span", {
+  }, status === 'loading' ? 'Aguarde…' : creatorCodesEnabled && creatorCode.trim() && !quote ? 'Aplicar desconto' : 'Continuar para pagamento', React.createElement("span", {
     "aria-hidden": "true"
   }, "\u203A"))), React.createElement("small", null, "Guarde seu comprovante. Os itens ser\xE3o adicionados \xE0 sua conta em at\xE9 2 dias \xFAteis ap\xF3s a confirma\xE7\xE3o do pagamento."))));
 }

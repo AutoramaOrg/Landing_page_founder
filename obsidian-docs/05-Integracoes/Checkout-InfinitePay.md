@@ -22,6 +22,40 @@ O código local exige booleanos literais de sucesso/pagamento e valor inteiro ex
 resposta autoritativa; ausência de valor é rejeitada. Esse endurecimento ainda não foi publicado.
 Contrato conferido na [documentação oficial](https://www.infinitepay.io/checkout-documentacao).
 
+## Piloto de afiliados
+
+O checkout local ligado ao Supabase Dev aceita o parâmetro `ref` e mostra o campo opcional
+**Código do criador**. O primeiro envio com código solicita uma cotação sem criar pedido.
+O segundo envia `creator_code` e `quoted_amount`. O servidor consulta novamente o código ativo
+e usa o próprio catálogo para aplicar 5% de desconto. O valor descontado e o ID do afiliado
+ficam no pedido. O retorno e o webhook continuam verificando o valor exato no provedor.
+
+O painel admin em `autorama-site2`, rota `/dashboard/affiliates`, gerencia os códigos e os
+fechamentos. Cada pedido confirmado conta uma vez, no mês da confirmação em São Paulo.
+O percentual final sobre o total pago pelos pedidos elegíveis é 15% para 1–19 vendas,
+20% para 20–49 e 25% a partir de 50. A apuração arredonda para centavos no total do mês.
+Após o fim do mês, o fechamento manual congela o valor. A equipe registra o repasse com a
+referência do comprovante e pode registrar um estorno integral já confirmado no provedor.
+Um estorno anterior ao fechamento retira a venda e seu valor do cálculo. Um estorno posterior
+gera ajuste no mês em que é registrado e eventual saldo negativo passa ao mês seguinte.
+
+Banco e permissões ficam na migração `20261215195732_founder_affiliates.sql` do
+`autorama-supabase`. O teste `supabase/tests/founder_affiliates.sql` usa transação com rollback
+e deve ser executado em Dev antes do primeiro fechamento. O teste de checkout com provedor
+simulado roda com `node --test scripts/founder-checkout.test.mjs scripts/founder-payment-security.test.mjs`.
+
+Em 15/12/2026, a migração e a função `infinitepay-create-checkout` foram publicadas em Dev.
+O teste transacional aprovou acesso administrativo, faixas, virada de mês, fechamento, repasse
+e estornos. A landing local exibiu R$ 46,55 para o Bronze com código válido e a InfinitePay
+gerou o link. O pedido temporário ficou pendente e foi removido após a verificação.
+O cadastro e o fechamento foram exercitados no navegador do painel local com respostas
+simuladas. A confirmação de pagamento foi coberta por testes com provedor simulado.
+
+Antes de ativar em Produção, validar a margem e promover a migração e a função de checkout
+antes da landing. O campo público depende de `VITE_FOUNDER_AFFILIATES_ENABLED=true` no build.
+Para suspender o piloto preservando o histórico, desative os códigos no painel e retire
+a flag do próximo build. Pedidos iniciados antes da desativação mantêm sua atribuição.
+
 `VITE_CHECKOUT_ENABLED=true` libera a UI após homologação; não é controle de acesso do backend.
 Não enviar valores ou credenciais em `VITE_*`. O modal não promete notificação por e-mail enquanto
 Resend não foi validado; entrega manual ainda exige rotina operacional antes de abrir vendas.

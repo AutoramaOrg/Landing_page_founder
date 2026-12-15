@@ -1,7 +1,9 @@
 import {
   checkoutEnabled,
+  creatorCodesEnabled,
   createCheckout,
   getPaymentStatus,
+  quoteCreatorDiscount,
   readPaymentResult,
 } from './checkout.js'
 import { fetchAndroidRelease } from './android-release.js'
@@ -9,6 +11,7 @@ import { fetchAndroidRelease } from './android-release.js'
 const GAME_SITE_URL = 'https://www.autoramaracing.com/'
 
 const STEAM_URL = 'https://store.steampowered.com/app/4176520/Autorama_Racing/'
+const checkoutCurrency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 
 const navItems = [
   { label: 'O jogo', href: GAME_SITE_URL, external: true },
@@ -668,12 +671,17 @@ function Footer() {
 }
 
 function PurchaseModal({ pack, onClose }) {
+  const [creatorCode, setCreatorCode] = React.useState(() =>
+    (new URLSearchParams(window.location.search).get('ref') ?? '').trim().slice(0, 32),
+  )
+  const [quote, setQuote] = React.useState(null)
   const [email, setEmail] = React.useState('')
   const [status, setStatus] = React.useState('idle')
   const [error, setError] = React.useState('')
   const emailRef = React.useRef(null)
   const dialogRef = React.useRef(null)
   const errorRef = React.useRef(null)
+  const submitRef = React.useRef(null)
   const statusRef = React.useRef(status)
   statusRef.current = status
 
@@ -730,18 +738,31 @@ function PurchaseModal({ pack, onClose }) {
   React.useEffect(() => {
     if (status === 'loading') dialogRef.current?.focus({ preventScroll: true })
     else if (error) errorRef.current?.focus()
-  }, [status, error])
+    else if (quote) submitRef.current?.focus()
+  }, [status, error, quote])
 
   const handleSubmit = async (event) => {
     event.preventDefault()
+    if (status === 'loading') return
     setError('')
     setStatus('loading')
 
     try {
-      const url = await createCheckout(pack.id, { email: email.trim() })
+      const code = creatorCodesEnabled ? creatorCode.trim() : ''
+      if (code && !quote) {
+        setQuote(await quoteCreatorDiscount(pack.id, code))
+        setStatus('idle')
+        return
+      }
+      const url = await createCheckout(pack.id, {
+        email: email.trim(),
+        creatorCode: code,
+        quotedAmount: quote?.amount,
+      })
       onClose()
       window.location.assign(url)
     } catch (requestError) {
+      setQuote(null)
       setStatus('idle')
       setError(requestError.message || 'Não foi possível abrir o pagamento. Tente novamente.')
     }
@@ -797,17 +818,43 @@ function PurchaseModal({ pack, onClose }) {
                 disabled={status === 'loading'}
               />
             </label>
+            {creatorCodesEnabled && <label>
+              Código do criador (opcional)
+              <input
+                type="text"
+                value={creatorCode}
+                onChange={(event) => {
+                  setCreatorCode(event.target.value)
+                  setQuote(null)
+                  setError('')
+                }}
+                aria-describedby="creator-discount"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                maxLength={32}
+                disabled={status === 'loading'}
+              />
+            </label>}
+            {creatorCodesEnabled && <p id="creator-discount" className="purchase-modal-discount" aria-live="polite">
+              {quote ? (
+                <>Total com 5% de desconto: <s>{checkoutCurrency.format(quote.original_amount / 100)}</s>
+                  {' '}<strong>{checkoutCurrency.format(quote.amount / 100)}</strong></>
+              ) : 'Um código válido dá 5% de desconto.'}
+            </p>}
             {error && (
               <p ref={errorRef} tabIndex={-1} className="purchase-modal-error" role="alert">
                 {error}
               </p>
             )}
             <button
+              ref={submitRef}
               type="submit"
               className="btn btn-primary purchase-modal-submit"
               disabled={status === 'loading'}
             >
-              {status === 'loading' ? 'Preparando pagamento…' : 'Continuar para pagamento'}
+              {status === 'loading' ? 'Aguarde…' : creatorCodesEnabled && creatorCode.trim() && !quote
+                ? 'Aplicar desconto' : 'Continuar para pagamento'}
               <span aria-hidden="true">›</span>
             </button>
           </form>
