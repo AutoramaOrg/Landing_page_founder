@@ -51,8 +51,8 @@ gerou o link. O pedido temporário ficou pendente e foi removido após a verific
 O cadastro e o fechamento foram exercitados no navegador do painel local com respostas
 simuladas. A confirmação de pagamento foi coberta por testes com provedor simulado.
 
-Antes de ativar em Produção, validar a margem e promover a migração e a função de checkout
-antes da landing. O campo público depende de `VITE_FOUNDER_AFFILIATES_ENABLED=true` no build.
+O piloto foi ativado em Produção em 15/12/2026. A migração e a função de checkout foram
+promovidas antes da landing. O campo público depende de `VITE_FOUNDER_AFFILIATES_ENABLED=true` no build.
 Para suspender o piloto preservando o histórico, desative os códigos no painel e retire
 a flag do próximo build. Pedidos iniciados antes da desativação mantêm sua atribuição.
 

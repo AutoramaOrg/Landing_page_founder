@@ -1,4 +1,7 @@
 # Autorama Founder — ambientes e operação
+## Publicação vigente — afiliados em 15/12/2026
+
+A landing e o painel de afiliados foram publicados em Produção. Checkout e desconto estão habilitados. A nota de publicação registra versões, validação e reversão. [Publicação do programa de afiliados](deploy/2026-12-15-founder-affiliates.md)
 
 ## Alvos confirmados
 
