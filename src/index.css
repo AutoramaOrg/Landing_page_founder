@@ -1087,6 +1087,16 @@ body {
   width: 100%;
 }
 
+.purchase-modal-discount {
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.55;
+}
+
+.purchase-modal-discount strong {
+  color: #fff;
+}
+
 .purchase-modal-content > small {
   display: block;
   margin-top: 1.2rem;

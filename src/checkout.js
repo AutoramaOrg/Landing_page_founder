@@ -2,7 +2,7 @@
 // O navegador envia apenas os dados de identificação da compra; preços,
 // credenciais e confirmação do pagamento permanecem no servidor.
 
-import { resolveCheckoutConfig } from './checkout-config.js'
+import { DEVELOPMENT_PROJECT, resolveCheckoutConfig } from './checkout-config.js'
 
 const config = resolveCheckoutConfig({
   development: import.meta.env.DEV,
@@ -10,6 +10,8 @@ const config = resolveCheckoutConfig({
   enabled: import.meta.env.VITE_CHECKOUT_ENABLED,
 })
 export const checkoutEnabled = config.enabled
+export const creatorCodesEnabled = import.meta.env.VITE_FOUNDER_AFFILIATES_ENABLED === 'true'
+  || (import.meta.env.DEV && new URL(config.baseUrl).hostname === `${DEVELOPMENT_PROJECT}.supabase.co`)
 const CHECKOUT_ENDPOINT = `${config.baseUrl}/infinitepay-create-checkout`
 const PAYMENT_STATUS_ENDPOINT = `${config.baseUrl}/founder-payment-status`
 
@@ -33,26 +35,42 @@ function validateCheckoutUrl(value) {
   return url.toString()
 }
 
-export async function createCheckout(packageId, buyer) {
+async function requestCheckout(body) {
   if (!checkoutEnabled) throw new Error('As compras estarão disponíveis em breve.')
-  const email = typeof buyer?.email === 'string' ? buyer.email.trim().toLowerCase() : ''
-  if (!['bronze', 'prata', 'ouro'].includes(packageId) || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw new Error('Confira o pacote e informe um e-mail válido.')
-  }
   const response = await fetch(CHECKOUT_ENDPOINT, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      package_id: packageId,
-      email,
-    }),
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(15000),
   })
 
   const data = await response.json().catch(() => null)
-  if (!response.ok || !data?.url) {
-    throw new Error(data?.error || 'Falha ao criar o link de pagamento')
+  if (!response.ok) {
+    throw new Error(data?.error || 'Não foi possível consultar o checkout')
   }
+  return data
+}
+
+export async function quoteCreatorDiscount(packageId, creatorCode) {
+  const data = await requestCheckout({ package_id: packageId, creator_code: creatorCode, quote: true })
+  if (!Number.isSafeInteger(data?.amount) || !Number.isSafeInteger(data?.original_amount)
+    || data.amount <= 0 || data.amount >= data.original_amount) {
+    throw new Error('Não foi possível confirmar o desconto. Tente novamente.')
+  }
+  return data
+}
+
+export async function createCheckout(packageId, buyer) {
+  const email = typeof buyer?.email === 'string' ? buyer.email.trim().toLowerCase() : ''
+  if (!['bronze', 'prata', 'ouro'].includes(packageId) || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error('Confira o pacote e informe um e-mail válido.')
+  }
+  const data = await requestCheckout({
+    package_id: packageId,
+    email,
+    ...(buyer.creatorCode ? { creator_code: buyer.creatorCode, quoted_amount: buyer.quotedAmount } : {}),
+  })
+  if (!data?.url) throw new Error('Falha ao criar o link de pagamento')
   return validateCheckoutUrl(data.url)
 }
 
